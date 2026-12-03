@@ -16,9 +16,9 @@ public record UserToCreate(
         @Size(max = 30) String name,
         @Size(max = 30) String surname,
         @NotNull LocalDate birthdate,
+        @NotNull LocalDate registrationDate,
         @NotBlank @Email String email,
         @NotNull Boolean isVerified,
-        @NotNull LocalDate registrationDate,
-        Boolean isBanned
+        @NotNull Boolean isBanned
 ) {
 }
