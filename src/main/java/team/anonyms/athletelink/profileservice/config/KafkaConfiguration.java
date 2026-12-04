@@ -19,9 +19,9 @@ public class KafkaConfiguration {
     }
 
     @Bean
-    public NewTopic profileUpdatesTopic(KafkaTopicsProperties topics) {
+    public NewTopic profileChangesTopic(KafkaTopicsProperties topics) {
         return TopicBuilder
-                .name(topics.profileUpdates())
+                .name(topics.profileChanges())
                 .partitions(3)
                 .replicas(1)
                 .build();

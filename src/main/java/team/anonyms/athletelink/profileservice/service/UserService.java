@@ -4,6 +4,7 @@ import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import team.anonyms.athletelink.profileservice.dto.service.kafka.FriendsChange;
 import team.anonyms.athletelink.profileservice.dto.service.kafka.ProfileUpdate;
 import team.anonyms.athletelink.profileservice.dto.service.kafka.UserToCreate;
 import team.anonyms.athletelink.profileservice.dto.service.kafka.UserToDelete;
@@ -12,9 +13,12 @@ import team.anonyms.athletelink.profileservice.dto.service.user.UserPublicServic
 import team.anonyms.athletelink.profileservice.dto.service.user.UserServiceDto;
 import team.anonyms.athletelink.profileservice.dto.service.user.UserToUpdateServiceDto;
 import team.anonyms.athletelink.profileservice.entity.Ban;
+import team.anonyms.athletelink.profileservice.entity.Friend;
 import team.anonyms.athletelink.profileservice.entity.User;
+import team.anonyms.athletelink.profileservice.entity.UserAndFriendId;
 import team.anonyms.athletelink.profileservice.exception.EntityAlreadyExistsException;
 import team.anonyms.athletelink.profileservice.repository.BanRepository;
+import team.anonyms.athletelink.profileservice.repository.FriendRepository;
 import team.anonyms.athletelink.profileservice.repository.UserRepository;
 
 import java.time.LocalDate;
@@ -29,6 +33,7 @@ public class UserService {
     private final KafkaProducerService kafkaProducerService;
     private final UserRepository userRepository;
     private final BanRepository banRepository;
+    private final FriendRepository friendRepository;
 
     public static Integer countUserAge(User user) {
         return Period.between(user.getBirthdate(), LocalDate.now()).getYears();
@@ -49,6 +54,7 @@ public class UserService {
                 user.getIsVerified(),
                 user.getMessagePolicy(),
                 countUserAge(user),
+                user.getBirthdate(),
                 user.getRegistrationDate()
         );
     }
@@ -95,10 +101,22 @@ public class UserService {
                         .messagePolicy(User.MessagePolicy.EVERYBODY)
                         .build()
         );
+        kafkaProducerService.sendProfileUpdate(
+                new ProfileUpdate(userToCreate.userId(), User.MessagePolicy.EVERYBODY)
+        );
     }
 
     public void deleteUser(UserToDelete userToDelete) {
+        // the database drops the user's friendships with them, so Chat Service is told about each one
+        List<UserAndFriendId> friendships = friendRepository.findAllByMember(userToDelete.userId()).stream()
+                .map(Friend::getId)
+                .toList();
+
         userRepository.deleteById(userToDelete.userId());
+
+        friendships.forEach(friendship -> kafkaProducerService.sendFriendsChange(
+                new FriendsChange(FriendsChange.FriendChangeType.DELETE, friendship.userId(), friendship.friendId())
+        ));
     }
 
     @Transactional
@@ -123,7 +141,10 @@ public class UserService {
                 () -> new EntityNotFoundException("User not found; id=" + dto.userId())
         );
 
-        if (userRepository.findByNickname(dto.nickname()).isPresent()) {
+        // keeping one's own nickname is not a conflict
+        if (userRepository.findByNickname(dto.nickname())
+                .filter(owner -> !owner.getId().equals(dto.userId()))
+                .isPresent()) {
             throw new EntityAlreadyExistsException(
                     "User with this nickname already exists; nickname=" + dto.nickname()
             );
