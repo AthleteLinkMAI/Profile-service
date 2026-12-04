@@ -20,6 +20,6 @@ public class KafkaProducerService {
     }
 
     public void sendProfileUpdate(ProfileUpdate profileUpdate) {
-        kafkaTemplate.send(topics.profileUpdates(), profileUpdate.userId(), profileUpdate);
+        kafkaTemplate.send(topics.profileChanges(), profileUpdate.userId(), profileUpdate);
     }
 }

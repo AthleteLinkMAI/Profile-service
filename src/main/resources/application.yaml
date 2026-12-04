@@ -46,7 +46,7 @@ app:
       users-to-update: users.to.update
       users-to-delete: users.to.delete
       friends-changes: friends.changes
-      profile-updates: profile.updates
+      profile-changes: profile.changes
 
 logging:
   level:

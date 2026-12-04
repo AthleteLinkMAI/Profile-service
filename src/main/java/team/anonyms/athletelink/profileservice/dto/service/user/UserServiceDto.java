@@ -15,6 +15,7 @@ public record UserServiceDto(
         Boolean isVerified,
         User.MessagePolicy messagePolicy,
         Integer age,
+        LocalDate birthdate,
         LocalDate registrationDate
 ) {
 }

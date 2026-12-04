@@ -14,6 +14,7 @@ public record UserControllerDto(
         String email,
         Boolean isVerified,
         User.MessagePolicy messagePolicy,
+        LocalDate birthdate,
         Integer age,
         LocalDate registrationDate
 ) {

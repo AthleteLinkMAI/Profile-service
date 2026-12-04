@@ -56,17 +56,16 @@ public class FriendService {
     }
 
     public void deleteFriend(UUID userId, UUID friendId) {
-        Friend friendToDelete = friendRepository.findById(new UserAndFriendId(userId, friendId)).orElseThrow(
-                () -> new EntityNotFoundException("Friend is not found; userId=" + userId + " ;friendId="+friendId)
-        );
+        // a friendship is stored once, in the direction it was accepted; either friend may end it
+        Friend friendToDelete = friendRepository.findById(new UserAndFriendId(userId, friendId))
+                .or(() -> friendRepository.findById(new UserAndFriendId(friendId, userId)))
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Friend is not found; userId=" + userId + " ;friendId=" + friendId
+                ));
 
         friendRepository.delete(friendToDelete);
         kafkaProducerService.sendFriendsChange(
-                new FriendsChange(
-                        FriendsChange.FriendChangeType.DELETE,
-                        friendToDelete.getUser().getId(),
-                        friendToDelete.getFriend().getId()
-                )
+                new FriendsChange(FriendsChange.FriendChangeType.DELETE, userId, friendId)
         );
     }
 
@@ -86,39 +85,42 @@ public class FriendService {
             );
         }
 
+        // @MapsId takes the key from these associations, so both must be set
         friendRequestRepository.save(
                 FriendRequest.builder()
                         .id(id)
+                        .user(userRepository.getReferenceById(userId))
+                        .friend(userRepository.getReferenceById(userToSendFriendRequestId))
                         .build()
         );
     }
 
+    /** {@code userId} accepts the request that {@code friendId} sent them. */
     @Transactional
     public void acceptFriendRequest(UUID userId, UUID friendId) {
-        UserAndFriendId id = new UserAndFriendId(userId, friendId);
+        UserAndFriendId requestId = new UserAndFriendId(friendId, userId);
 
-        if (!friendRequestRepository.existsById(id)) {
-            throw new EntityNotFoundException("FriendRequest is not found; id=" + id);
+        if (!friendRequestRepository.existsById(requestId)) {
+            throw new EntityNotFoundException("FriendRequest is not found; id=" + requestId);
         }
 
-        friendRequestRepository.deleteById(id);
-        Friend friendCreated = friendRepository.save(
+        friendRequestRepository.deleteById(requestId);
+        friendRepository.save(
                 Friend.builder()
-                        .id(id)
+                        .id(new UserAndFriendId(userId, friendId))
+                        .user(userRepository.getReferenceById(userId))
+                        .friend(userRepository.getReferenceById(friendId))
                         .build()
         );
 
         kafkaProducerService.sendFriendsChange(
-                new FriendsChange(
-                        FriendsChange.FriendChangeType.CREATE,
-                        friendCreated.getUser().getId(),
-                        friendCreated.getFriend().getId()
-                )
+                new FriendsChange(FriendsChange.FriendChangeType.CREATE, userId, friendId)
         );
     }
 
+    /** {@code userId} declines the request that {@code friendId} sent them. */
     public void declineFriendRequest(UUID userId, UUID friendId) {
-        friendRequestRepository.deleteById(new UserAndFriendId(userId, friendId));
+        friendRequestRepository.deleteById(new UserAndFriendId(friendId, userId));
     }
 
     public void revokeFriendRequest(UUID userId, UUID friendId) {
